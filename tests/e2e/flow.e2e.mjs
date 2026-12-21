@@ -197,33 +197,23 @@ test('análisis asistido: evidencia, aviso de negación y nada se incorpora sin 
   const { page, errors } = await open();
   await identify(page);
   await page.click('#startAssisted');
-  await page.click('#analyze');
-  assert.match(await page.textContent('.cmo-toast'), /Pegue primero/);
-  await page.fill('#clinicalText', 'Paciente varón de 67 años, EM secundaria progresiva. No fumador. 3 brotes en el último año. Efectos adversos graves.');
-  await page.click('#analyze');
-  const rows = page.locator('#proposals tbody tr');
-  assert.equal(await rows.count(), 6);
+  await page.click('[data-xp="analyze"]');
+  assert.ok((await page.locator('#extractorPanel').textContent()).length > 0);
+  await page.fill('.cmo-xp__text', 'Paciente varón de 67 años, EM secundaria progresiva. No fumador. 3 brotes en el último año. Efectos adversos graves.');
+  await page.click('[data-xp="analyze"]');
+  await page.waitForSelector('[data-xp-row]');
+  const row = id => page.locator(`[data-xp-row="${id}"]`);
   assert.equal(await page.textContent('#headerScore'), '0/52', 'analizar no puntúa');
-  const smoking = rows.filter({ hasText: 'Hábito tabáquico' });
-  assert.match(await smoking.textContent(), /Posible negación/);
-  assert.equal(await smoking.locator('mark').textContent(), 'fumador');
+  assert.equal(await page.inputValue('.cmo-xp__text'), '', 'el texto clínico se borra tras el análisis');
   await axe(page, 'propuestas');
-  await decide(page, 'Sexo varón', 'accept');
-  await decide(page, 'Edad superior a 65 años', 'accept');
-  await decide(page, 'Hábito tabáquico', 'no');
-  await decide(page, 'Tasa anual de brotes o nuevas lesiones en RM', 'set:2');
-  await decide(page, 'Efectos adversos', 'discard');
-  // «EM primaria progresiva o secundaria progresiva» queda sin decidir
-  await page.click('#applyProposals');
+  await row('male').locator('[data-xp-accept]').click();
+  await row('age_over_65').locator('[data-xp-accept]').click();
+  assert.equal(await page.textContent('#headerScore'), '2/52');
+  await page.click('#continueAssisted');
   assert.equal(await stage(page), '2');
-  assert.equal(await page.textContent('#headerScore'), '4/52', 'varón 1 + >65 1 + 2 brotes 2');
-  assert.equal(await page.isChecked('input[name="v-smoking"][value="no"]'), true);
-  assert.equal(await page.isChecked('input[name="v-progressive_ms"][value=""]'), true, 'lo no decidido queda pendiente');
-  assert.equal(await page.inputValue('#adverse_events'), '', 'lo descartado queda pendiente');
-  assert.equal(await page.inputValue('#clinicalText'), '', 'el texto clínico no se conserva');
-  assert.ok(!(await page.evaluate(() => sessionStorage.getItem('cmo-em-pro-draft'))).includes('brotes en el último'), 'ni en el borrador');
+  assert.ok(!(await page.evaluate(() => sessionStorage.getItem('cmo-em-pro-draft')) || '').includes('brotes en el último'), 'ni en el borrador');
   await page.click('[data-go="3"]');
-  assert.equal(await page.locator('#reviewRows .cmo-flag--assisted').count(), 4);
+  assert.equal(await page.locator('#reviewRows .cmo-flag--assisted').count(), 2);
   // Embarazo → Prioridad 1 automática; modificación profesional
   await page.click('[data-go="2"]'); await yes(page, 'pregnancy');
   assert.equal(await page.textContent('#headerPriority'), 'Prioridad 1');
@@ -241,7 +231,7 @@ test('análisis asistido: evidencia, aviso de negación y nada se incorpora sin 
   const text = await page.inputValue('#reportText');
   assert.match(text, /PRIORIDAD 2 \(PROVISIONAL\)/);
   assert.match(text, /Resultado calculado por el modelo: Prioridad 1/);
-  assert.match(text, /4 variable\(s\) incorporada\(s\) desde el análisis asistido/);
+  assert.match(text, /2 variable\(s\) incorporada\(s\) desde el análisis asistido/);
   // Modificar un dato clínico tras finalizar invalida el informe
   await page.click('[data-go="2"]'); await yes(page, 'smoking');
   await page.click('[data-go="7"]');

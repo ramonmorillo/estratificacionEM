@@ -2,7 +2,8 @@
 // Sin lógica clínica: el cálculo es de model.js (sin cambios) a través de assessment.js.
 // Todo dato introducido por el usuario se escapa antes de insertarse en el documento.
 import { CMO_EM_MODEL as MODEL } from './model.js';
-import { analyzeText } from './extraction-rules.js';
+import { mountExtractorPanel } from '../cmo-ds/cmo-extractor-panel.js';
+import { adapter as extractorAdapter, withCase } from '../extractor/adapter.js';
 import * as A from './assessment.js';
 import { createReport, validateReport, reportToText, reportToHtml, exportEnvelope, parseEnvelope, toCsv, escapeHtml as e, INTERVENTION_STATUSES } from '../cmo-ds/cmo-report.js';
 import { reportToPdf } from '../cmo-ds/cmo-pdf.js';
@@ -17,7 +18,7 @@ const dimTitle = d => `${d.letter}. ${d.title}`;
 const P = A.priorityLabel;
 
 let form = A.emptyForm();
-let proposals = [];
+let extractorPanel = null;
 let dirty = false;
 let stepper;
 
@@ -43,42 +44,6 @@ function identityOk() {
   if (missing.length) $(form.hospital ? 'pharmacist' : 'hospital').focus();
   return !missing.length;
 }
-function proposedLabel(v, value) { return v.type === 'checkbox' ? 'Sí' : v.options.find(o => String(o.value) === String(value))?.label || String(value); }
-function renderProposals() {
-  const box = $('proposals');
-  if (!proposals.length) { box.innerHTML = '<p class="muted">No se han detectado criterios. Revise el texto o complete la estratificación manualmente; todas las variables quedan pendientes.</p>'; $('applyProposals').hidden = true; return; }
-  const notMentioned = MODEL.variables.length - proposals.length;
-  box.innerHTML = `<p class="muted">${proposals.length} propuesta(s). Decida cada una: aceptar, corregir o descartar. ${notMentioned} variable(s) sin mención quedan pendientes (no se interpretan como «No»).</p>
-  <div class="cmo-table-wrap" tabindex="0" role="region" aria-label="Propuestas del análisis"><table class="cmo-review"><thead><tr><th scope="col">Variable</th><th scope="col">Valor propuesto</th><th scope="col">Evidencia en el texto</th><th scope="col">Decisión</th></tr></thead><tbody>${proposals.map((p, i) => {
-    const v = variable(p.id);
-    const options = v.type === 'checkbox' ? [['no', 'Corregir a: No']] : v.options.filter(o => String(o.value) !== String(p.value)).map(o => [`set:${o.value}`, `Corregir a: ${o.label}`]);
-    const current = form.answers[p.id];
-    return `<tr data-state="${p.decision === 'accept' ? 'accepted' : p.decision === 'discard' ? 'discarded' : ''}"><th scope="row">${e(v.label)}${current !== undefined ? `<span class="cmo-evidence">Valor actual: ${e(v.type === 'checkbox' ? (current === 'yes' ? 'Sí' : 'No') : proposedLabel(v, current))}</span>` : ''}</th>
-      <td>${e(proposedLabel(v, p.value))}</td>
-      <td><span class="cmo-evidence">${e(p.evidence.before)}<mark>${e(p.evidence.match)}</mark>${e(p.evidence.after)}</span>${p.ambiguous ? `<span class="cmo-flag cmo-flag--pending">${e(p.note)}</span>` : ''}</td>
-      <td><select data-proposal="${i}" aria-label="Decisión para ${e(v.label)}"><option value="">Sin decidir (queda pendiente)</option><option value="accept"${p.decision === 'accept' ? ' selected' : ''}>Aceptar: ${e(proposedLabel(v, p.value))}</option>${options.map(([val, label]) => `<option value="${e(val)}"${p.decision === val ? ' selected' : ''}>${e(label)}</option>`).join('')}<option value="discard"${p.decision === 'discard' ? ' selected' : ''}>Descartar</option></select></td></tr>`;
-  }).join('')}</tbody></table></div>`;
-  $('applyProposals').hidden = false;
-}
-function applyProposals() {
-  if (!identityOk()) return;
-  let applied = 0, undecided = 0;
-  for (const p of proposals) {
-    const v = variable(p.id);
-    if (!p.decision) { undecided++; continue; }
-    if (p.decision === 'discard') continue;
-    const value = p.decision === 'accept' ? (v.type === 'checkbox' ? 'yes' : String(p.value)) : p.decision === 'no' ? 'no' : p.decision.slice(4);
-    A.setAnswer(form, p.id, value, 'assisted'); applied++;
-  }
-  // El texto clínico no se conserva: se elimina de la pantalla al incorporar las propuestas.
-  $('clinicalText').value = ''; proposals = []; $('proposals').innerHTML = ''; $('applyProposals').hidden = true;
-  form.entryMode = 'assisted';
-  changed({ clinical: true });
-  stepper.go(2);
-  toast(`${applied} variable(s) incorporada(s) tras su confirmación.${undecided ? ` ${undecided} propuesta(s) sin decidir quedan pendientes.` : ''}`);
-}
-
-// ---------- Etapa 2: historia clínica ----------
 function renderForm() {
   $('dimensionForms').innerHTML = MODEL.dimensions.map(d => `<section class="dimension"><h3>${dimTitle(d)} <small>máx. ${d.max}</small></h3><div class="variables">${MODEL.variables.filter(v => v.dimension === d.id).map(renderVariable).join('')}</div><p><button type="button" class="secondary" data-fill-no="${d.id}">Marcar como «No» las pendientes de esta dimensión</button></p></section>`).join('');
 }
@@ -196,8 +161,8 @@ async function importFile(file) {
 }
 async function resetAll() {
   if (hasData() && !(await confirmDialog({ title: 'Reiniciar y borrar datos', message: 'Se borrarán todos los datos introducidos en esta evaluación. Esta acción no se puede deshacer.', confirmLabel: 'Borrar todo', danger: true }))) return;
-  form = A.emptyForm(); proposals = []; dirty = false; clearDraft();
-  $('clinicalText').value = ''; $('proposals').innerHTML = ''; $('applyProposals').hidden = true; $('assistantPanel').hidden = true; $('identityError').textContent = '';
+  form = A.emptyForm(); extractorPanel?.reset(); dirty = false; clearDraft();
+  $('assistantPanel').hidden = true; $('identityError').textContent = '';
   fillInputs(); refresh(); stepper.reset();
   toast('Evaluación reiniciada.');
 }
@@ -209,19 +174,32 @@ function fillInputs() {
   document.querySelectorAll('#dualAfChecks input').forEach(c => { c.checked = form.dual.includes(c.value); });
 }
 
+// Panel común de extracción asistida (DS): el adaptador solo PROPONE; cada valor entra por setAnswer() tras la decisión del profesional.
+function mountAssistant() {
+  const groupOf = id => { const m = variable(id)?.mutex; return m ? MODEL.variables.filter(v => v.mutex === m).map(v => v.id) : [id]; };
+  extractorPanel = mountExtractorPanel($('extractorPanel'), {
+    adapter: extractorAdapter, uncertaintyAdapter: () => withCase(),
+    referenceDate: () => new Date().toISOString().slice(0, 10),
+    dimensionLabels: Object.fromEntries(MODEL.dimensions.map(d => [d.id, d.title])),
+    optionsOf: id => { const v = variable(id); if (!v) return null; return v.type === 'checkbox' ? { type: 'choice', options: [{ value: 'yes', label: 'Sí' }, { value: 'no', label: 'No' }] } : { type: 'choice', options: v.options.map(o => ({ value: String(o.value), label: o.label })) }; },
+    get: id => form.answers[id] ?? '',
+    set: (id, value) => {
+      if (!A.isValidAnswer(id, value)) return { ok: false, message: 'Valor no válido para esta variable.' };
+      A.setAnswer(form, id, value, 'assisted'); form.entryMode = form.entryMode || 'assisted'; changed({ clinical: true }); return { ok: true };
+    },
+    clear: id => { A.setAnswer(form, id, ''); changed({ clinical: true }); },
+    snapshot: id => Object.fromEntries(groupOf(id).map(k => [k, { a: form.answers[k], p: form.provenance[k] }])),
+    restore: (id, snap) => { for (const [k, o] of Object.entries(snap || {})) { if (o.a === undefined) delete form.answers[k]; else form.answers[k] = o.a; if (o.p === undefined) delete form.provenance[k]; else form.provenance[k] = o.p; } form.completedAt = ''; form.status = ''; changed({ clinical: true }); },
+    confirmed: () => ({ ...form.answers }),
+  });
+}
 function bind() {
   const text = (id, set) => $(id).addEventListener('input', ev => { set(ev.target.value); changed(); });
   text('hospital', v => { form.hospital = v.trim(); }); text('pharmacist', v => { form.pharmacist = v.trim(); }); text('pseudoId', v => { form.pseudoId = v.trim(); });
   $('startManual').addEventListener('click', () => { if (identityOk()) { form.entryMode = form.entryMode || 'manual'; stepper.go(2); } });
-  $('startAssisted').addEventListener('click', () => { $('assistantPanel').hidden = false; $('clinicalText').focus(); });
-  $('analyze').addEventListener('click', () => {
-    if (!$('clinicalText').value.trim()) { toast('Pegue primero un texto clínico seudonimizado.', { type: 'warn' }); $('clinicalText').focus(); return; }
-    proposals = analyzeText($('clinicalText').value).map(p => ({ ...p, decision: '' }));
-    renderProposals(); announce(`${proposals.length} propuestas detectadas.`);
-  });
-  $('clearText').addEventListener('click', () => { $('clinicalText').value = ''; proposals = []; $('proposals').innerHTML = '<p class="muted">Texto borrado.</p>'; $('applyProposals').hidden = true; });
-  $('proposals').addEventListener('change', ev => { const i = ev.target.dataset.proposal; if (i === undefined) return; proposals[i].decision = ev.target.value; ev.target.closest('tr').dataset.state = ev.target.value === 'discard' ? 'discarded' : ev.target.value ? 'accepted' : ''; });
-  $('applyProposals').addEventListener('click', applyProposals);
+  $('startAssisted').addEventListener('click', () => { $('assistantPanel').hidden = false; $('extractorPanel').querySelector('textarea')?.focus(); });
+  mountAssistant();
+  $('continueAssisted').addEventListener('click', () => { if (!identityOk()) return; form.entryMode = form.entryMode || 'assisted'; changed({ clinical: true }); stepper.go(2); });
 
   $('dimensionForms').addEventListener('change', ev => { const id = ev.target.dataset.var; if (!id) return; A.setAnswer(form, id, ev.target.value); changed({ clinical: true }); });
   $('dimensionForms').addEventListener('click', ev => { const d = ev.target.dataset.fillNo; if (d) fillNo(d); });

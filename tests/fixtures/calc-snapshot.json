@@ -1,0 +1,172 @@
+{
+ "D01": {
+  "total": 1,
+  "priority": 3,
+  "automatic": false
+ },
+ "D02": {
+  "total": 1,
+  "priority": 3,
+  "automatic": false
+ },
+ "D03": {
+  "total": 0,
+  "priority": 3,
+  "automatic": false
+ },
+ "D04": {
+  "total": 0,
+  "priority": 3,
+  "automatic": false
+ },
+ "D05": {
+  "total": 4,
+  "priority": 3,
+  "automatic": false
+ },
+ "D06": {
+  "total": 4,
+  "priority": 3,
+  "automatic": false
+ },
+ "D07": {
+  "total": 0,
+  "priority": 3,
+  "automatic": false
+ },
+ "D08": {
+  "total": 2,
+  "priority": 3,
+  "automatic": false
+ },
+ "D09": {
+  "total": 1,
+  "priority": 3,
+  "automatic": false
+ },
+ "D10": {
+  "total": 2,
+  "priority": 3,
+  "automatic": false
+ },
+ "D11": {
+  "total": 3,
+  "priority": 3,
+  "automatic": false
+ },
+ "D12": {
+  "total": 1,
+  "priority": 3,
+  "automatic": false
+ },
+ "E01": {
+  "total": 26,
+  "priority": 1,
+  "automatic": false
+ },
+ "E02": {
+  "total": 1,
+  "priority": 3,
+  "automatic": false
+ },
+ "E03": {
+  "total": 0,
+  "priority": 1,
+  "automatic": true
+ },
+ "E04": {
+  "total": 0,
+  "priority": 3,
+  "automatic": false
+ },
+ "E05": {
+  "total": 0,
+  "priority": 1,
+  "automatic": true
+ },
+ "E06": {
+  "total": 0,
+  "priority": 3,
+  "automatic": false
+ },
+ "E07": {
+  "total": 2,
+  "priority": 3,
+  "automatic": false
+ },
+ "E08": {
+  "total": 0,
+  "priority": 3,
+  "automatic": false
+ },
+ "E09": {
+  "total": 2,
+  "priority": 3,
+  "automatic": false
+ },
+ "E10": {
+  "total": 0,
+  "priority": 3,
+  "automatic": false
+ },
+ "E11": {
+  "total": 1,
+  "priority": 3,
+  "automatic": false
+ },
+ "E12": {
+  "total": 1,
+  "priority": 3,
+  "automatic": false
+ },
+ "E13": {
+  "total": 1,
+  "priority": 3,
+  "automatic": false
+ },
+ "E14": {
+  "total": 2,
+  "priority": 3,
+  "automatic": false
+ },
+ "E15": {
+  "total": 5,
+  "priority": 3,
+  "automatic": false
+ },
+ "E16": {
+  "total": 0,
+  "priority": 3,
+  "automatic": false
+ },
+ "E17": {
+  "total": 3,
+  "priority": 3,
+  "automatic": false
+ },
+ "E18": {
+  "total": 0,
+  "priority": 3,
+  "automatic": false
+ },
+ "E19": {
+  "total": 7,
+  "priority": 3,
+  "automatic": false
+ },
+ "E20": {
+  "total": 0,
+  "priority": 3,
+  "automatic": false
+ },
+ "E21": {
+  "total": 1,
+  "priority": 3,
+  "automatic": false
+ },
+ "E22": {
+  "total": 1,
+  "priority": 3,
+  "automatic": false
+ }
+}

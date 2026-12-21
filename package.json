@@ -1,7 +1,8 @@
 {
   "scripts": {
     "test": "node tests/selfcheck.js && node --test tests/*.test.mjs",
-    "test:e2e": "node --test tests/e2e/flow.e2e.mjs"
+    "test:e2e": "node --test tests/e2e/flow.e2e.mjs",
+    "eval:extractor": "node scripts/eval-extractor.js"
   },
   "devDependencies": {},
   "dependencies": {},
